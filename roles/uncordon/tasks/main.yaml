@@ -1,0 +1,70 @@
+- kubernetes.core.k8s_info:
+    host: https://openshift-corp.example.local:8443
+    api_key: "{{ openshift_auth_results.openshift_auth.api_key }}"
+    validate_certs: no
+    kind: node
+    label_selectors:
+      - region = apps
+  register: nodepoweron
+
+- name: Ligando os worker nodes
+  community.vmware.vmware_guest_powerstate:
+    hostname: "vcenter-a.example.local"
+    username: "{{uservcenter}}"
+    password: "{{passvcenter}}"
+    validate_certs: no
+    name: "{{item | upper}}"
+    answer:
+      - question: "msg.uuid.altered"
+        response: "button.uuid.copiedTheVM"
+    state: powered-on
+  loop: "{{nodepoweron | json_query('resources[*].metadata.name') | regex_replace('.example.local') }}"
+  when: estado == 'poweron'
+
+- ansible.builtin.pause:
+    minutes: 2
+
+- name: Iniciando os serviços atomic-openshift-node.service e docker.service
+  ansible.builtin.service:
+    name: "{{item[0]}}"
+    state: started
+    enabled: yes
+  delegate_to: "{{item[1]}}"
+  with_nested:
+    - ['docker.service', 'atomic-openshift-node.service']
+    - "{{nodepoweron | json_query('resources[*].metadata.name')}}"
+  vars:
+    ansible_user: "{{user}}"
+    ansible_ssh_pass: "{{pass}}"
+
+- ansible.builtin.pause:
+    minutes: 2
+
+- kubernetes.core.k8s_info:
+    host: https://openshift-corp.example.local:8443
+    api_key: "{{ openshift_auth_results.openshift_auth.api_key }}"
+    validate_certs: no
+    kind: node
+    label_selectors:
+      - region = apps
+  register: nodestatus
+
+- name: Validando o status do worker nodes
+  ansible.builtin.assert:
+    that: item != 'NodeStatusUnknown'
+    fail_msg: "OS WORKER NODES NÃO ESTÃO 'Ready', VALIDE ANTES DE CONTINUAR"
+    success_msg: "OS WORKER NODES ESTÃO 'Ready', AGUARDE"
+  failed_when: item == 'NodeStatusUnknown'
+  loop: "{{ nodestatus | json_query('resources[*].status.conditions[4].reason')}}"
+
+- name: Realizando o uncordon dos worker nodes
+  kubernetes.core.k8s_drain:
+    host: https://openshift-corp.example.local:8443
+    api_key: "{{ openshift_auth_results.openshift_auth.api_key }}"
+    validate_certs: no
+    state: uncordon
+    name: "{{item.0}}"
+  when:  item.1 == 'KubeletReady'
+  with_together:
+    - "{{ nodestatus | json_query('resources[*].metadata.name')}}"
+    - "{{ nodestatus | json_query('resources[*].status.conditions[4].reason')}}"

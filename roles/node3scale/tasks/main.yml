@@ -1,0 +1,16 @@
+- kubernetes.core.k8s_info:
+    host: https://openshift-corp.example.local:8443
+    api_key: "{{ openshift_auth_results.openshift_auth.api_key }}"
+    validate_certs: no
+    kind: node
+    label_selectors:
+      - region = 3Scale
+  register: nodeapp
+
+- name: Validando o status dos 3Scale nodes para desligar os worker nodes
+  ansible.builtin.assert:
+    that: item != 'KubeletReady'
+    fail_msg: "OS NODES DO 3SCALE ESTÃO 'Ready', VALIDE ANTES DE CONTINUAR"
+    success_msg: "OS NODES DO 3SCALE NÃO ESTÃO 'Ready', AGUARDE"
+  failed_when: item == 'KubeletReady'
+  loop: "{{ nodeapp | json_query('resources[*].status.conditions[4].reason')}}"

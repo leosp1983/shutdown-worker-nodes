@@ -1,0 +1,56 @@
+- kubernetes.core.k8s_info:
+    host: https://openshift-corp.example.local:8443
+    validate_certs: no
+    api_key: "{{openshift_auth_results.openshift_auth.api_key}}"
+    kind: Namespace
+    label_selectors:
+      - node = worker-node
+  register: namespace
+
+- name: Scale down Deployment
+  kubernetes.core.k8s_scale:
+    host: https://openshift-corp.example.local:8443
+    api_key: "{{ openshift_auth_results.openshift_auth.api_key }}"
+    validate_certs: no
+    kind: Deployment
+    namespace: "{{projetos}}"
+    replicas: 0
+  loop: "{{namespace | json_query('resources[*].metadata.name')}}"
+  loop_control:
+    loop_var: projetos
+  ignore_errors: true
+
+- ansible.builtin.pause:
+    minutes: 1
+
+- name: Scale down DeploymentConfig
+  kubernetes.core.k8s_scale:
+    host: https://openshift-corp.example.local:8443
+    api_key: "{{ openshift_auth_results.openshift_auth.api_key }}"
+    validate_certs: no
+    kind: DeploymentConfig
+    namespace: "{{projetos}}"
+    replicas: 0
+  loop: "{{namespace | json_query('resources[*].metadata.name')}}"
+  loop_control:
+    loop_var: projetos
+  ignore_errors: true
+
+- ansible.builtin.pause:
+    minutes: 1
+
+- name: Scale down StatefulSet
+  kubernetes.core.k8s_scale:
+    host: https://openshift-corp.example.local:8443
+    api_key: "{{ openshift_auth_results.openshift_auth.api_key }}"
+    validate_certs: no
+    kind: StatefulSet
+    namespace: "{{projetos}}"
+    replicas: 0
+  loop: "{{namespace | json_query('resources[*].metadata.name')}}"
+  loop_control:
+    loop_var: projetos
+  ignore_errors: true
+
+- ansible.builtin.pause:
+    minutes: 1

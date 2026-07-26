@@ -1,0 +1,16 @@
+- kubernetes.core.k8s_info:
+    host: https://openshift-corp.example.local:8443
+    api_key: "{{ openshift_auth_results.openshift_auth.api_key }}"
+    validate_certs: no
+    kind: node
+    label_selectors:
+      - region = infra
+  register: infranode
+
+- name: Validando o status dos infra nodes antes de subir os worker nodes
+  ansible.builtin.assert:
+    that: item != 'NodeStatusUnknown'
+    fail_msg: "OS INFRA NODES NÃO ESTÃO 'Ready', VALIDE ANTES DE CONTINUAR"
+    success_msg: "OS INFRA NODES ESTÃO 'Ready', AGUARDE"
+  failed_when: item == 'NodeStatusUnknown'
+  loop: "{{ infranode | json_query('resources[*].status.conditions[4].reason')}}"

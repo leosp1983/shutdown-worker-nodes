@@ -1,0 +1,49 @@
+---
+- hosts: jumphost2.example.local
+  gather_facts: no
+  vars:
+    ansible_user: "{{user}}"
+    ansible_ssh_pass: "{{pass}}"
+  vars_files:
+    - ./pods.yml
+
+  tasks:
+
+    - name: Logando no OpenShift via ansible
+      community.okd.openshift_auth:
+        host: https://openshift-corp.example.local:8443
+        username: "{{userocp}}"
+        password: "{{passocp}}"
+        validate_certs: no
+      register: openshift_auth_results
+
+    - include_role:
+        name: node3scale
+      when: estado == 'poweroff'
+
+    - include_role:
+        name: scale-down
+      when: estado == 'poweroff'
+
+    - include_role:
+        name: drain
+      when: estado == 'poweroff'
+
+    - include_role:
+        name: infranode
+      when: estado == 'poweron'
+
+    - include_role:
+        name: uncordon
+      when: estado == 'poweron'
+
+    - include_role:
+        name: scale-up
+      when: estado == 'poweron'
+
+    - name: Fazendo logout do OpenShift via ansible
+      community.okd.openshift_auth:
+        host: https://openshift-corp.example.local:8443
+        validate_certs: no
+        api_key: "{{ openshift_auth_results.openshift_auth.api_key }}"
+        state: absent

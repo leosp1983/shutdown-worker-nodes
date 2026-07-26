@@ -1,0 +1,34 @@
+- kubernetes.core.k8s_info:
+    host: https://openshift-corp.example.local:8443
+    api_key: "{{ openshift_auth_results.openshift_auth.api_key }}"
+    validate_certs: no
+    kind: node
+    label_selectors:
+      - region = apps
+  register: nodepoweroff
+
+- name: Realizando o drain dos worker nodes
+  kubernetes.core.k8s_drain:
+    host: https://openshift-corp.example.local:8443
+    api_key: "{{ openshift_auth_results.openshift_auth.api_key }}"
+    validate_certs: no
+    state: drain
+    name: "{{item}}"
+    delete_options:
+      ignore_daemonsets: yes
+      terminate_grace_period: 0
+      delete_emptydir_data: yes
+      disable_eviction: yes
+      force: yes
+  loop: "{{nodepoweroff | json_query('resources[*].metadata.name')}}"
+
+- name: Desligando os worker nodes
+  community.vmware.vmware_guest_powerstate:
+    hostname: "vcenter-a.example.local"
+    username: "{{uservcenter}}"
+    password: "{{passvcenter}}"
+    validate_certs: no
+    name: "{{item | upper}}"
+    state: powered-off
+  loop: "{{nodepoweroff | json_query('resources[*].metadata.name') | regex_replace('.example.local') }}"
+  when: estado == 'poweroff'
